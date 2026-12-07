@@ -1,0 +1,81 @@
+@startuml DVG01_GerenciamentoConfiguracoes
+!include ../estilo.iuml
+title Diagrama de Visão Geral — Gerenciamento Centralizado de Configurações (Funcionalidade 2.1)\n<size:11>Participantes, responsabilidades, decisões e fluxos alternativos (GoF: Singleton · GRASP: Controller, Expert, Pure Fabrication, Protected Variations)</size>
+
+|Usuário / Admin\n(View React)|
+start
+:Acessa tela ou endpoint de configurações\n(GET ou PUT /api/configuracoes);
+
+|AutenticacaoInterceptor &\nConfiguracaoController|
+if (Sessão autenticada?) then (não)
+  :Retorna HTTP 401 Unauthorized;
+  |Usuário / Admin\n(View React)|
+  :Redireciona para /login;
+  stop
+else (sim)
+endif
+
+if (Tipo de ação?) then (Consultar\n[qualquer perfil])
+  |ConfiguracaoService &\nConfiguracaoSistema (Singleton)|
+  :Lê snapshot da instância única\nConfiguracaoSistema.getInstancia();
+  |AutenticacaoInterceptor &\nConfiguracaoController|
+  :Retorna HTTP 200 OK\n(ConfiguracaoResponseDTO);
+  |Usuário / Admin\n(View React)|
+  :Exibe parâmetros vigentes;
+  stop
+else (Atualizar\n[PUT])
+  |AutenticacaoInterceptor &\nConfiguracaoController|
+  if (Perfil == ADMINISTRADOR?) then (não)
+    :Retorna HTTP 403 Forbidden;
+    |Usuário / Admin\n(View React)|
+    :Exibe erro de permissão;
+    stop
+  else (sim)
+    if (Payload @Valid?) then (não)
+      :Retorna HTTP 400 Bad Request\n({ erro, campos });
+      |Usuário / Admin\n(View React)|
+      :Destaca campos inválidos;
+      stop
+    else (sim)
+      |ConfiguracaoService &\nConfiguracaoSistema (Singleton)|
+      :Valida invariantes de negócio\n(moedas > 0, validade >= 1,\nlimites 1..100%, min <= max);
+      if (Regras de negócio válidas?) then (não)
+        :Mantém snapshot anterior intacto;
+        |AutenticacaoInterceptor &\nConfiguracaoController|
+        :Retorna HTTP 422 Unprocessable Entity;
+        |Usuário / Admin\n(View React)|
+        :Exibe mensagem de erro;
+        stop
+      else (sim)
+        |ConfiguracaoRepository (BD)|
+        :Persiste registro único (id=1)\ncom controle @Version (@Transactional);
+        if (Commit bem-sucedido?) then (não\n[conflito @Version])
+          :Executa rollback no banco;
+          |ConfiguracaoService &\nConfiguracaoSistema (Singleton)|
+          :Mantém snapshot anterior intacto;
+          |AutenticacaoInterceptor &\nConfiguracaoController|
+          :Retorna HTTP 409 Conflict;
+          stop
+        else (sim)
+          |ConfiguracaoService &\nConfiguracaoSistema (Singleton)|
+          :Atualiza snapshot único do Singleton\natomicamente (visível a todos os módulos);
+          |AutenticacaoInterceptor &\nConfiguracaoController|
+          :Retorna HTTP 200 OK\n(ConfiguracaoResponseDTO);
+          |Usuário / Admin\n(View React)|
+          :Confirma atualização;
+          stop
+        endif
+      endif
+    endif
+  endif
+endif
+
+|Módulos Consumidores\n(Fluxo Interno do Sistema)|
+start
+:Módulo necessita parâmetro global:\n• AgendamentoConfig / ProfessorService → moedasSemestrais\n• VantagemResgateService → prazoValidadeCupomDias\n• VantagemService → percentualMaximo / limiteCusto\n• TransacaoMoedaService → regras de utilização de moedas;
+|ConfiguracaoService &\nConfiguracaoSistema (Singleton)|
+:Fornece valor da única instância Singleton\n(via interface ProvedorConfiguracoes);
+|Módulos Consumidores\n(Fluxo Interno do Sistema)|
+:Aplica regra consistente com os demais módulos;
+stop
+@enduml

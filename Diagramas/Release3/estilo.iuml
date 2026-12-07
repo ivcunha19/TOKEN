@@ -1,0 +1,23 @@
+' Estilo comum dos diagramas da Release 3 (Lab05S01)
+skinparam dpi 140
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam ArrowColor #334155
+skinparam ArrowThickness 1.3
+skinparam NoteBackgroundColor #FFFBEB
+skinparam NoteBorderColor #D97706
+skinparam StateBackgroundColor #EFF6FF
+skinparam StateBorderColor #1E40AF
+skinparam StateFontColor #0F172A
+skinparam StateAttributeFontColor #334155
+skinparam ActivityBackgroundColor #EFF6FF
+skinparam ActivityBorderColor #1E40AF
+skinparam ActivityDiamondBackgroundColor #FEF3C7
+skinparam ActivityDiamondBorderColor #B45309
+skinparam SwimlaneBorderColor #94A3B8
+skinparam SwimlaneTitleBackgroundColor #1E3A5F
+skinparam SwimlaneTitleFontColor #FFFFFF
+skinparam PartitionBorderColor #64748B
+skinparam PartitionBackgroundColor #FFFFFF

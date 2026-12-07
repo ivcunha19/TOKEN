@@ -1,0 +1,109 @@
+@startuml DVG02_HistoricoReversaoOperacoes
+!include ../estilo.iuml
+title Diagrama de Visão Geral — Histórico e Reversão de Operações (Funcionalidade 2.6)\n<size:11>Participantes, responsabilidades, decisões e fluxos alternativos (GoF: Command · GRASP: Polymorphism, Creator, Controller, Pure Fabrication)</size>
+
+|Usuário / Admin\n(View React)|
+start
+:Acessa funcionalidade de operações\n(/api/operacoes/**);
+
+|AutenticacaoInterceptor &\nOperacaoController|
+if (Sessão autenticada?) then (não)
+  :Retorna HTTP 401 Unauthorized;
+  stop
+else (sim)
+endif
+
+switch (UsuarioLogado.tipo?)
+case (EMPRESA)
+  :Retorna orientação: empresa não executa\nenvio/resgate de moedas (usa conferência de cupons);
+  stop
+case (PROFESSOR)
+  |Usuário / Admin\n(View React)|
+  :Solicita envio de moedas\n(alunoId, valor, motivo, modoExecucao);
+case (ALUNO)
+  |Usuário / Admin\n(View React)|
+  :Solicita resgate de vantagem\n(vantagemId, modoExecucao);
+case (ADMINISTRADOR)
+  |Usuário / Admin\n(View React)|
+  :Acessa painel administrativo de histórico e estornos;
+endswitch
+
+if (Nova operação solicitada?\n[PROFESSOR ou ALUNO]) then (sim)
+  |GerenciadorOperacoes (Invoker) &\nOperacaoCommand|
+  :OperacaoFactory cria Command concreto\n(EnviarMoedasCommand ou ResgatarVantagemCommand);
+  |Receivers & OperacaoRepository (BD)|
+  :Persiste RegistroOperacao no estado PENDENTE;
+  |GerenciadorOperacoes (Invoker) &\nOperacaoCommand|
+  if (Execução imediata?) then (sim)
+    :Executa comando polimorficamente\n(command.executar() em @Transactional);
+    |Receivers & OperacaoRepository (BD)|
+    if (Regras de negócio atendidas?\n[saldo, estoque, config 2.1]) then (sim)
+      :Altera saldos/estoque, atualiza status EFETIVADA\ne publica evento assíncrono pós-commit;
+      |AutenticacaoInterceptor &\nOperacaoController|
+      :Retorna HTTP 201 Created;
+    else (não)
+      :Rollback dos receivers e grava status FALHA\ncom motivo da recusa;
+      |AutenticacaoInterceptor &\nOperacaoController|
+      :Retorna HTTP 422 Unprocessable Entity;
+    endif
+  else (não — agendada/pendente)
+    |AutenticacaoInterceptor &\nOperacaoController|
+    :Retorna HTTP 202 Accepted (status PENDENTE);
+    |Usuário / Admin\n(View React)|
+    switch (Ação posterior sobre PENDENTE?)
+    case (Executar\n[dono ou ADMIN])
+      |GerenciadorOperacoes (Invoker) &\nOperacaoCommand|
+      :Reconstrói Command e chama command.executar();
+      |Receivers & OperacaoRepository (BD)|
+      if (Regras atendidas?) then (sim)
+        :Atualiza status EFETIVADA e publica evento\n(HTTP 200 OK);
+      else (não)
+        :Grava status FALHA com motivo (HTTP 422);
+      endif
+    case (Cancelar\n[dono ou ADMIN])
+      |GerenciadorOperacoes (Invoker) &\nOperacaoCommand|
+      :Valida estado PENDENTE e permissão;
+      |Receivers & OperacaoRepository (BD)|
+      :Marca status CANCELADA com motivo (HTTP 200 OK);
+    case (Manter pendente)
+      :Permanece PENDENTE no histórico;
+    endswitch
+  endif
+else (não — acesso direto ao histórico)
+endif
+
+|Usuário / Admin\n(View React)|
+if (Ação no histórico de operações?) then (Consultar histórico)
+  |Receivers & OperacaoRepository (BD)|
+  :Busca operações filtradas pelo perfil\n(próprias para Aluno/Professor; todas para ADMIN);
+  |AutenticacaoInterceptor &\nOperacaoController|
+  :Retorna HTTP 200 OK (lista com status e vínculos);
+  stop
+else (Solicitar estorno administrativo)
+  |AutenticacaoInterceptor &\nOperacaoController|
+  if (Perfil == ADMINISTRADOR?) then (não)
+    :Retorna HTTP 403 Forbidden;
+    stop
+  else (sim)
+    |GerenciadorOperacoes (Invoker) &\nOperacaoCommand|
+    :Verifica elegibilidade da operação\n(EFETIVADA, tipo != ESTORNO,\ncupom não usado, saldo suficiente);
+    if (Operação elegível para estorno?) then (não)
+      |AutenticacaoInterceptor &\nOperacaoController|
+      :Retorna HTTP 422 Unprocessable Entity;
+      stop
+    else (sim)
+      |GerenciadorOperacoes (Invoker) &\nOperacaoCommand|
+      :Gera EstornarOperacaoCommand via polimorfismo\n(comandoOriginal.criarComandoEstorno());
+      |Receivers & OperacaoRepository (BD)|
+      :Executa compensação em @Transactional:\n• Reverte saldos (e repõe estoque/invalida cupom se resgate)\n• Persiste nova RegistroOperacao (tipo=ESTORNO, operacaoOriginalId)\n• Marca original como ESTORNADA (sem apagar)\n• Publica OperacaoEstornadaEvent (@Async);
+      if (Commit OK? [sem conflito @Version]) then (sim)
+        |AutenticacaoInterceptor &\nOperacaoController|
+        :Retorna HTTP 201 Created (OperacaoEstorno);
+      else (não)
+        :Rollback e retorna HTTP 409 Conflict;
+      endif
+      stop
+    endif
+  endif
+endif
+@enduml

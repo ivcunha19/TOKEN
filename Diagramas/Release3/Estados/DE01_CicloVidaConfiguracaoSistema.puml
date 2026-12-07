@@ -1,0 +1,48 @@
+@startuml DE01_CicloVidaConfiguracaoSistema
+!include ../estilo.iuml
+title Diagrama de Estados — Ciclo de Vida de ConfiguracaoSistema (Funcionalidade 2.1)\n<size:11>Padrão GoF: Singleton · Padrões GRASP: Especialista, Invenção Pura, Variações Protegidas</size>
+
+[*] --> NAO_INICIALIZADA : bootAplicacao()
+
+state NAO_INICIALIZADA {
+  NAO_INICIALIZADA : entry / aguardar carregamento inicial no boot
+}
+
+state PADRAO_CARREGADA {
+  PADRAO_CARREGADA : entry / persistir registro único id=1 com padrões:\n• moedasSemestrais = 1000\n• prazoValidadeCupomDias = 30\n• limites de benefícios e regras de moedas
+}
+
+state ATIVA {
+  ATIVA : entry / disponibilizar snapshot único (thread-safe)
+  ATIVA : do / atender consultas dos módulos e API
+}
+
+state EM_ATUALIZACAO {
+  EM_ATUALIZACAO : entry / adquirir lock, validar invariantes\n e iniciar transação (@Transactional)
+}
+
+NAO_INICIALIZADA --> PADRAO_CARREGADA : inicializarPadroes()\n[tabela CONFIGURACAO_SISTEMA vazia]
+NAO_INICIALIZADA --> ATIVA : carregarDoBanco()\n[registro id=1 existente] /\nhidratar instância Singleton
+
+PADRAO_CARREGADA --> ATIVA : disponibilizarInstancia() /\npublicar snapshot no Singleton
+
+ATIVA --> ATIVA : consultar() [autenticado] /\nretornar valores vigentes (HTTP 200)
+ATIVA --> ATIVA : solicitarAtualizacao()\n[perfil != ADMINISTRADOR] /\nrejeitar acesso (HTTP 403)
+
+ATIVA --> EM_ATUALIZACAO : solicitarAtualizacao()\n[perfil == ADMINISTRADOR]
+
+EM_ATUALIZACAO --> ATIVA : confirmarAtualizacao()\n[dados válidos e commit OK] /\natualizar snapshot Singleton (HTTP 200)
+
+EM_ATUALIZACAO --> ATIVA : rejeitarAtualizacao()\n[dados ou invariantes inválidos] /\ndescartar alterações e manter anterior (HTTP 400/422)
+
+EM_ATUALIZACAO --> ATIVA : falhaPersistencia()\n[conflito @Version ou erro BD] /\nrollback e manter anterior (HTTP 409/500)
+
+ATIVA --> [*] : encerrarAplicacao()
+
+note bottom of ATIVA
+  Todos os módulos (ProfessorService, AgendamentoConfig,
+  VantagemService, VantagemResgateService, TransacaoMoedaService)
+  compartilham a mesma instância Singleton em memória,
+  sincronizada com o registro único (id=1) no banco.
+end note
+@enduml

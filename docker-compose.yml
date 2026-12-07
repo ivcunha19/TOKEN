@@ -84,6 +84,15 @@ services:
     volumes:
       - ./Diagramas/Release2:/data
 
+  # Gera os PNGs dos diagramas da Release 3 (Lab05S01) a partir dos fontes PlantUML (.puml)
+  diagramas-r3:
+    image: plantuml/plantuml:1.2024.8
+    profiles: ["diagramas"]
+    working_dir: /data
+    command: ["-tpng", "-charset", "UTF-8", "Estados/*.puml", "VisaoGeral/*.puml"]
+    volumes:
+      - ./Diagramas/Release3:/data
+
 volumes:
   token-data:
   maven-repo:

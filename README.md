@@ -19,7 +19,7 @@ O **TOKEN** (*Talent & Outstanding Knowledge Educational Network*) permite que p
 
 ## Modelagem do Sistema
 
-Os diagramas da **Release 1** (classes, componentes, ER e casos de uso) foram feitos no draw.io. Os da **Release 2** (sequência, visão geral de interação e implantação) estão em PlantUML na pasta [`Diagramas/Release2`](Diagramas/Release2): o `.puml` é o fonte editável e o `.png` é a imagem gerada. Depois de editar um `.puml`, gere as imagens de novo com `docker compose run --rm diagramas`.
+Os diagramas da **Release 1** (classes, componentes, ER e casos de uso) foram feitos no draw.io. Os da **Release 2** (sequência, visão geral de interação e implantação) estão em PlantUML na pasta [`Diagramas/Release2`](Diagramas/Release2), e a modelagem da **Release 3 (`Lab05S01`)** (especificação GRASP/GoF, diagramas de estados e diagramas de visão geral) está em [`Diagramas/Release3`](Diagramas/Release3). O `.puml` é o fonte editável e o `.png` é a imagem gerada. Depois de editar um `.puml`, gere as imagens de novo com `docker compose run --rm diagramas` (Release 2) ou `docker compose run --rm diagramas-r3` (Release 3).
 
 ### Release 1
 
@@ -99,6 +99,31 @@ Os participantes são as classes reais do código, agrupadas pelas camadas do MV
 | Servidor SMTP externo | Mailtrap ou Brevo (opcional) | SMTP porta 2525 com STARTTLS |
 | GitHub | Repositório | Cada push na `main` dispara o deploy no Vercel e no Render |
 
+### Release 3 (`Lab05S01`)
+
+Evolução do sistema com padrões **GRASP** e **GoF** para as duas funcionalidades selecionadas:
+- **2.1 Gerenciamento centralizado das configurações do sistema** (*GoF: Singleton*)
+- **2.6 Histórico e reversão de operações** (*GoF: Command*)
+
+📄 **Documentação completa:**
+- [Especificação Lab05S01 — Problemas, Responsabilidades, Padrões GRASP/GoF e Integração Arquitetural](Diagramas/Release3/Lab05S01_Especificacao_GRASP_GoF.md)
+
+#### Diagramas de Estados
+
+##### DE01 — Ciclo de Vida de `ConfiguracaoSistema` (2.1)
+![DE01 — Ciclo de Vida de ConfiguracaoSistema](Diagramas/Release3/Estados/DE01_CicloVidaConfiguracaoSistema.png)
+
+##### DE02 — Ciclo de Vida de `RegistroOperacao` (2.6)
+![DE02 — Ciclo de Vida de RegistroOperacao](Diagramas/Release3/Estados/DE02_CicloVidaOperacao.png)
+
+#### Diagramas de Visão Geral
+
+##### DVG01 — Gerenciamento Centralizado de Configurações (2.1)
+![DVG01 — Gerenciamento Centralizado de Configurações](Diagramas/Release3/VisaoGeral/DVG01_GerenciamentoConfiguracoes.png)
+
+##### DVG02 — Histórico e Reversão de Operações (2.6)
+![DVG02 — Histórico e Reversão de Operações](Diagramas/Release3/VisaoGeral/DVG02_HistoricoReversaoOperacoes.png)
+
 ---
 
 ## Histórias de Usuário
@@ -131,7 +156,7 @@ Detalhes, versões e o papel de cada tecnologia: **[STACK.md](STACK.md)**.
 | Segurança | Sessão HTTP, senhas com hash **BCrypt**, controle de acesso por perfil (`@PerfilPermitido`) |
 | E-mail | Spring Mail (SMTP), envio assíncrono após o commit da transação; Mailpit no ambiente Docker, Mailtrap/Brevo na nuvem |
 | Infraestrutura | Docker e Docker Compose (local); **Vercel** (front-end) + **Render** (back-end e PostgreSQL) na nuvem |
-| Modelagem | draw.io (Release 1); PlantUML (Release 2: sequência, visão geral de interação e implantação) |
+| Modelagem | draw.io (Release 1); PlantUML (Release 2: sequência, visão geral de interação e implantação; Release 3: estados e visão geral) |
 
 ## Arquitetura (MVC em camadas)
 
@@ -193,6 +218,7 @@ docker compose run --rm testes            # testes do back-end (JUnit + MockMvc)
 docker compose run --rm testes-front      # testes do front-end (Vitest + Testing Library)
 docker compose --profile dev up --build   # front com hot reload em http://localhost:5173
 docker compose run --rm diagramas         # gera os PNGs dos diagramas .puml (Diagramas/Release2)
+docker compose run --rm diagramas-r3      # gera os PNGs dos diagramas .puml (Diagramas/Release3)
 docker compose down                       # para os containers (mantém o banco)
 docker compose down -v                    # para e APAGA o banco (volta aos dados iniciais)
 ```

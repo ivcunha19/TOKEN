@@ -1,0 +1,49 @@
+@startuml DE02_CicloVidaOperacao
+!include ../estilo.iuml
+title Diagrama de Estados — Ciclo de Vida de RegistroOperacao (Funcionalidade 2.6)\n<size:11>Padrão GoF: Command · Padrões GRASP: Polimorfismo, Criador, Especialista</size>
+
+[*] --> PENDENTE : solicitar()\n[autenticado e perfil permitido] /\ngravar RegistroOperacao
+
+state PENDENTE {
+  PENDENTE : entry / registrar tipo, solicitante, valor,\n payload e timestamp de solicitação
+}
+
+state EFETIVADA {
+  EFETIVADA : entry / gravar referência (transacaoId / resgateId)\n e publicar evento pós-commit (@Async)
+}
+
+state CANCELADA {
+  CANCELADA : entry / registrar motivo e dataCancelamento\n (sem impacto em saldos ou estoque)
+}
+
+state FALHA {
+  FALHA : entry / registrar motivo do erro de negócio\n (rollback dos receivers)
+}
+
+state ESTORNADA {
+  ESTORNADA : entry / vincular OperacaoEstorno compensatória\n (preserva histórico sem apagar registro original)
+}
+
+PENDENTE --> EFETIVADA : executar()\n[regras de negócio atendidas] /\nalterar saldos/estoque via Command
+
+PENDENTE --> CANCELADA : cancelar()\n[dono ou ADMINISTRADOR] /\nregistrar motivo
+
+PENDENTE --> FALHA : executar()\n[saldo/estoque insuficiente ou regra violada] /\nregistrar motivo (HTTP 422)
+
+EFETIVADA --> EFETIVADA : estornar()\n[não elegível ou conflito @Version] /\nmanter EFETIVADA (HTTP 422/409)
+
+EFETIVADA --> ESTORNADA : estornar()\n[ADMINISTRADOR, tipo != ESTORNO,\n cupom não utilizado, saldo OK] /\ncriar e executar OperacaoEstorno\n(invalidar cupom / repor estoque)
+
+EFETIVADA --> [*] : concluirDefinitivamente()\n[tipo == ESTORNO ou cupom utilizado /\n operação não mais estornável]
+
+CANCELADA --> [*]
+FALHA --> [*]
+ESTORNADA --> [*]
+
+note bottom of ESTORNADA
+  O estorno não apaga o registro original: cria uma nova
+  instância de RegistroOperacao (tipo = ESTORNO,
+  operacaoOriginalId = original.id) com ciclo próprio
+  PENDENTE → EFETIVADA → [*], preservando a auditoria financeira.
+end note
+@enduml
